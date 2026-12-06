@@ -15,7 +15,7 @@ vim.opt.expandtab   = true -- Cringe imo, but it makes files more consistent
 vim.opt.tabstop     = 8
 vim.opt.softtabstop = 8
 vim.opt.shiftwidth  = 8
-vim.opt.smartindent = true
+vim.opt.smartindent = false -- Keep off; FUCKS UP textwidth-based formatting!
 vim.opt.autoindent  = true
 
 -- Columns --
