@@ -1,71 +1,65 @@
-local function markdown_wrap(mark)
-        -- Characterwise Visual mode ONLY.
-        if vim.fn.mode() ~= 'v' then
+-- Markdown wrap operator: one code path for Normal (iw/iW) and
+-- Visual, built on g@ / 'operatorfunc' so `.` repeats the last wrap.
+
+local pending_mark = '*'
+
+-- Called by g@ with the motion type: 'char', 'line' or 'block'.
+function _G.RosieMarkdownWrap(motion)
+        -- Characterwise ONLY (iw, iW, or a v-mode selection).
+        if motion ~= 'char' then
                 return
         end
 
-        local first = vim.fn.getpos('v')
-        local last  = vim.fn.getpos('.')
+        local first = vim.api.nvim_buf_get_mark(0, '[')
+        local last  = vim.api.nvim_buf_get_mark(0, ']')
 
-        local selected = vim.fn.getregion(first, last, {
-                type = 'v',
-        })
+        local sr, sc = first[1] - 1, first[2]
+        local er, ec = last[1] - 1, last[2]
 
-        local positions = vim.fn.getregionpos(first, last, {
-                type = 'v',
-                eol = true,
-        })
-
-        if #selected == 0 or #positions == 0 then
-                return
-        end
-
-        local start = positions[1][1]
-        local finish = positions[#positions][2]
-
-        local sr = start[2] - 1
-        local sc = start[3] - 1
-        local er = finish[2] - 1
-        local ec = finish[3] - 1
-
-        -- getregionpos() identifies the last selected character.
-        -- nvim_buf_set_text() requires an exclusive byte offset.
+        -- '] points at the last character's first byte;
+        -- nvim_buf_set_text() wants an exclusive byte offset.
         local line = vim.api.nvim_buf_get_lines(
                 0, er, er + 1, false
         )[1]
 
-        local char = vim.fn.strcharpart(
-                line:sub(ec + 1), 0, 1
-        )
+        local char = vim.fn.strcharpart(line:sub(ec + 1), 0, 1)
 
         ec = math.min(ec + #char, #line)
 
-        -- Wrap the selected text without modifying any registers.
-        selected[1] = mark .. selected[1]
-        selected[#selected] = selected[#selected] .. mark
-
-        vim.api.nvim_buf_set_text(
-                0, sr, sc, er, ec, selected
-        )
-
-        -- Return to Normal mode.
-        vim.api.nvim_feedkeys(
-                vim.keycode('<Esc>'), 'n', false
-        )
+        -- Closing mark first, so the opening offset stays valid
+        -- when both ends are on the same line. No registers touched.
+        vim.api.nvim_buf_set_text(0, er, ec, er, ec, { pending_mark })
+        vim.api.nvim_buf_set_text(0, sr, sc, sr, sc, { pending_mark })
 end
 
-vim.keymap.set('x', '<leader>mi', function()
-        markdown_wrap('*')
-end, { desc = 'Markdown: italic' })
+local function wrap(mark, textobj)
+        return function()
+                pending_mark = mark
+                vim.o.operatorfunc = 'v:lua.RosieMarkdownWrap'
+                return 'g@' .. textobj
+        end
+end
 
-vim.keymap.set('x', '<leader>mb', function()
-        markdown_wrap('**')
-end, { desc = 'Markdown: bold' })
+local styles = {
+        { key = 'i', mark = '*',   name = 'italic' },
+        { key = 'b', mark = '**',  name = 'bold' },
+        { key = 'B', mark = '***', name = 'bold italic' },
+        { key = 't', mark = '`',   name = 'inline code' },
+}
 
-vim.keymap.set('x', '<leader>mB', function()
-        markdown_wrap('***')
-end, { desc = 'Markdown: bold italic' })
+for _, s in ipairs(styles) do
+        vim.keymap.set('x', '<leader>m' .. s.key, wrap(s.mark, ''), {
+                expr = true,
+                desc = 'Markdown: ' .. s.name,
+        })
 
-vim.keymap.set('x', '<leader>mt', function()
-        markdown_wrap('`')
-end, { desc = 'Markdown: inline code' })
+        vim.keymap.set('n', '<leader>m' .. s.key, wrap(s.mark, 'iw'), {
+                expr = true,
+                desc = 'Markdown: ' .. s.name .. ' (word)',
+        })
+
+        vim.keymap.set('n', '<leader>M' .. s.key, wrap(s.mark, 'iW'), {
+                expr = true,
+                desc = 'Markdown: ' .. s.name .. ' (WORD)',
+        })
+end
