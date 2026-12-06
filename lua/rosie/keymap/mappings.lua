@@ -43,12 +43,23 @@ local function map_lookup()
                 return
         end
 
+        -- '*' lists everything; '\*' looks up the literal '*' key.
+        local all = (lhs == '*')
+
+        if lhs == '\\*' then
+                lhs = '*'
+        end
+
         local lines = {}
 
         for _, cmd in ipairs(modes[mode]) do
-                local result = vim.fn.execute(
-                        'verbose ' .. cmd .. ' ' .. lhs
-                )
+                local query = 'verbose ' .. cmd
+
+                if not all then
+                        query = query .. ' ' .. lhs
+                end
+
+                local result = vim.fn.execute(query)
 
                 if not result:find('No mapping found', 1, true) then
                         table.insert(lines, '[' .. cmd .. ']')
@@ -67,8 +78,10 @@ local function map_lookup()
                 return
         end
 
+        local label = all and ('<all ' .. mode .. '>') or lhs
+
         vim.fn.setqflist({}, ' ', {
-                title = 'Mappings: ' .. lhs,
+                title = 'Mappings: ' .. label,
                 lines = lines,
                 efm   = '%m'
         })
