@@ -40,6 +40,90 @@ local function wrap(mark, textobj)
         end
 end
 
+-- <leader>ht: HTML/Markdown tag pairs.
+--   NORMAL:      empty tag block below the cursor's line; start typing.
+--   VISUAL LINE: opener above the selection, closer below it.
+-- Attributes work: `div class="x"` -> <div class="x"> ... </div>
+
+local function tag_prompt()
+        local ok, input = pcall(vim.fn.input, 'Tag: ')
+
+        if not ok then
+                return nil
+        end
+
+        -- Tolerate typing `<div>` instead of `div`.
+        input = vim.trim(input):gsub('^<', ''):gsub('>$', '')
+
+        if input == '' then
+                return nil
+        end
+
+        -- The closer only gets the name, never the attributes.
+        local name = input:match('^[^%s>]+')
+
+        return '<' .. input .. '>', '</' .. name .. '>'
+end
+
+local function indent_of(lnum)
+        local line = vim.api.nvim_buf_get_lines(
+                0, lnum - 1, lnum, false
+        )[1]
+
+        return line:match('^%s*')
+end
+
+local function tag_normal()
+        local open, close = tag_prompt()
+
+        if not open then
+                return
+        end
+
+        local lnum = vim.fn.line('.')
+        local ind  = indent_of(lnum)
+
+        vim.api.nvim_buf_set_lines(0, lnum, lnum, false, {
+                ind .. open,
+                ind,
+                ind .. close,
+        })
+
+        -- Land on the middle line, ready to type.
+        vim.api.nvim_win_set_cursor(0, { lnum + 2, 0 })
+        vim.cmd('startinsert!')
+end
+
+local function tag_visual_line()
+        if vim.fn.mode() ~= 'V' then
+                vim.notify('Visual Line mode only!', vim.log.levels.WARN)
+                return
+        end
+
+        local first = vim.fn.line('v')
+        local last  = vim.fn.line('.')
+
+        if first > last then
+                first, last = last, first
+        end
+
+        local open, close = tag_prompt()
+
+        if open then
+                local ind = indent_of(first)
+
+                -- Closer first, so `first` stays valid.
+                vim.api.nvim_buf_set_lines(
+                        0, last, last, false, { ind .. close }
+                )
+                vim.api.nvim_buf_set_lines(
+                        0, first - 1, first - 1, false, { ind .. open }
+                )
+        end
+
+        vim.api.nvim_feedkeys(vim.keycode('<Esc>'), 'n', false)
+end
+
 local styles = {
         { key = 'i', mark = '*',   name = 'italic' },
         { key = 'b', mark = '**',  name = 'bold' },
@@ -63,3 +147,11 @@ for _, s in ipairs(styles) do
                 desc = 'Markdown: ' .. s.name .. ' (WORD)',
         })
 end
+
+vim.keymap.set('n', '<leader>ht', tag_normal, {
+        desc = 'Tag: insert empty tag block below'
+})
+
+vim.keymap.set('x', '<leader>ht', tag_visual_line, {
+        desc = 'Tag: wrap selected lines'
+})
