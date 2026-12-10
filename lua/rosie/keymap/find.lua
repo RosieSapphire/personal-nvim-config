@@ -120,11 +120,16 @@ vim.api.nvim_create_autocmd("FileType", {
         group = qf_group,
         pattern = "qf",
         callback = function()
-                vim.keymap.set("n", "<CR>", function()
-                        local idx = vim.fn.line(".") -- current line in qf list
-                        vim.cmd("wincmd p")          -- go back to orig window
-                        vim.cmd("cc " .. idx)        -- jump to THAT entry
-                        vim.cmd("cclose")            -- close quickfix
-                end, { desc = "Open file in quickfix menu.", buffer = true })
+                vim.keymap.set('n', '<CR>', function()
+                        local idx    = vim.fn.line('.')
+                        local is_loc = vim.fn.getwininfo(
+                                vim.api.nvim_get_current_win()
+                        )[1].loclist == 1
+
+                        vim.cmd('wincmd p')
+                        vim.cmd((is_loc and 'll ' or 'cc ') .. idx)
+                        vim.cmd(is_loc and 'lclose' or 'cclose')
+                end, { desc = 'Open entry and close the list', buffer = true })
+
         end,
 })
