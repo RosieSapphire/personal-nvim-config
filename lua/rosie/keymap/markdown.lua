@@ -40,10 +40,14 @@ local function wrap(mark, textobj)
         end
 end
 
--- <leader>ht: HTML/Markdown tag pairs.
---   NORMAL:      empty tag block below the cursor's line; start typing.
+-- Block pairs: an opener line and a closer line.
+--   NORMAL:      empty block below the cursor's line; start typing.
 --   VISUAL LINE: opener above the selection, closer below it.
--- Attributes work: `div class="x"` -> <div class="x"> ... </div>
+--
+-- <leader>ht: HTML/Markdown tag pairs.
+--   Attributes work: `div class="x"` -> <div class="x"> ... </div>
+-- <leader>mf: Markdown code fence.
+--   Language is optional: empty -> plain ```; <Esc> cancels.
 
 local function tag_prompt()
         local ok, input = pcall(vim.fn.input, 'Tag: ')
@@ -65,6 +69,22 @@ local function tag_prompt()
         return '<' .. input .. '>', '</' .. name .. '>'
 end
 
+local function fence_prompt()
+        -- input() returns '' for both <Esc> and an empty <CR>, so
+        -- cancelling returns a raw ESC byte instead, which never
+        -- shows up in typed input by accident.
+        local ok, lang = pcall(vim.fn.input, {
+                prompt       = 'Lang: ',
+                cancelreturn = '\27',
+        })
+
+        if not ok or lang == '\27' then
+                return nil
+        end
+
+        return '```' .. vim.trim(lang), '```'
+end
+
 local function indent_of(lnum)
         local line = vim.api.nvim_buf_get_lines(
                 0, lnum - 1, lnum, false
@@ -73,55 +93,64 @@ local function indent_of(lnum)
         return line:match('^%s*')
 end
 
-local function tag_normal()
-        local open, close = tag_prompt()
+-- `prompt` returns opener, closer (or nil to cancel).
+local function block_normal(prompt)
+        return function()
+                local open, close = prompt()
 
-        if not open then
-                return
+                if not open then
+                        return
+                end
+
+                local lnum = vim.fn.line('.')
+                local ind  = indent_of(lnum)
+
+                vim.api.nvim_buf_set_lines(0, lnum, lnum, false, {
+                        ind .. open,
+                        ind,
+                        ind .. close,
+                })
+
+                -- Land on the middle line, ready to type.
+                vim.api.nvim_win_set_cursor(0, { lnum + 2, 0 })
+                vim.cmd('startinsert!')
         end
-
-        local lnum = vim.fn.line('.')
-        local ind  = indent_of(lnum)
-
-        vim.api.nvim_buf_set_lines(0, lnum, lnum, false, {
-                ind .. open,
-                ind,
-                ind .. close,
-        })
-
-        -- Land on the middle line, ready to type.
-        vim.api.nvim_win_set_cursor(0, { lnum + 2, 0 })
-        vim.cmd('startinsert!')
 end
 
-local function tag_visual_line()
-        if vim.fn.mode() ~= 'V' then
-                vim.notify('Visual Line mode only!', vim.log.levels.WARN)
-                return
+local function block_visual_line(prompt)
+        return function()
+                if vim.fn.mode() ~= 'V' then
+                        vim.notify(
+                                'Visual Line mode only!',
+                                vim.log.levels.WARN
+                        )
+                        return
+                end
+
+                local first = vim.fn.line('v')
+                local last  = vim.fn.line('.')
+
+                if first > last then
+                        first, last = last, first
+                end
+
+                local open, close = prompt()
+
+                if open then
+                        local ind = indent_of(first)
+
+                        -- Closer first, so `first` stays valid.
+                        vim.api.nvim_buf_set_lines(
+                                0, last, last, false, { ind .. close }
+                        )
+                        vim.api.nvim_buf_set_lines(
+                                0, first - 1, first - 1, false,
+                                { ind .. open }
+                        )
+                end
+
+                vim.api.nvim_feedkeys(vim.keycode('<Esc>'), 'n', false)
         end
-
-        local first = vim.fn.line('v')
-        local last  = vim.fn.line('.')
-
-        if first > last then
-                first, last = last, first
-        end
-
-        local open, close = tag_prompt()
-
-        if open then
-                local ind = indent_of(first)
-
-                -- Closer first, so `first` stays valid.
-                vim.api.nvim_buf_set_lines(
-                        0, last, last, false, { ind .. close }
-                )
-                vim.api.nvim_buf_set_lines(
-                        0, first - 1, first - 1, false, { ind .. open }
-                )
-        end
-
-        vim.api.nvim_feedkeys(vim.keycode('<Esc>'), 'n', false)
 end
 
 local styles = {
@@ -148,10 +177,18 @@ for _, s in ipairs(styles) do
         })
 end
 
-vim.keymap.set('n', '<leader>ht', tag_normal, {
+vim.keymap.set('n', '<leader>ht', block_normal(tag_prompt), {
         desc = 'Tag: insert empty tag block below'
 })
 
-vim.keymap.set('x', '<leader>ht', tag_visual_line, {
+vim.keymap.set('x', '<leader>ht', block_visual_line(tag_prompt), {
         desc = 'Tag: wrap selected lines'
+})
+
+vim.keymap.set('n', '<leader>mf', block_normal(fence_prompt), {
+        desc = 'Markdown: insert empty code fence below'
+})
+
+vim.keymap.set('x', '<leader>mf', block_visual_line(fence_prompt), {
+        desc = 'Markdown: wrap selected lines in a code fence'
 })
