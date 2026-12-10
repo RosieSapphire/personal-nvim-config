@@ -24,6 +24,8 @@ vim.keymap.set('n', ',hg', function()
                 '#endif /* #ifndef ' .. guard .. ' */'
         })
 
+        view.lnum = view.lnum + 3
+        view.topline = view.topline + 3
         vim.fn.winrestview(view)
 end, { desc = "Generate named header-guard.", noremap = true, silent = true })
 
@@ -61,6 +63,7 @@ local function ifdef_mapper(mode, prefix, do_else)
                 vim.api.nvim_buf_set_lines(0, last, last, false, closing)
                 vim.api.nvim_buf_set_lines(0, first - 1, first - 1,
                         false, { directive })
+                vim.api.nvim_feedkeys(vim.keycode('<Esc>'), 'n', false)
         end
 end
 
