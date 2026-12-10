@@ -25,7 +25,7 @@ vim.opt.colorcolumn = '78'
 vim.opt.textwidth   = 78
 
 -- Configuration --
-vim.opt.formatoptions = 'jcroqln';
+vim.opt.formatoptions = 'jcroqlnt';
 vim.opt.grepformat    = '%f:%l:%c:%m';
 
 -- Diagnostics --
