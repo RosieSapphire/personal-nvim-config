@@ -517,10 +517,6 @@ vim.api.nvim_create_user_command('TagsMake', function()
         end
 end, {})
 
-vim.api.nvim_set_keymap("n", "K", "<cmd>lua vim.lsp.buf.hover()<CR>", {
-        noremap = true, silent = true
-})
-
 vim.keymap.set('n', '<leader>hs', flip_header_source, {
         desc = 'Switch between C source and header',
 })
