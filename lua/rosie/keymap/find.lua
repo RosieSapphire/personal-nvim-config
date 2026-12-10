@@ -111,7 +111,7 @@ vim.keymap.set('n', '<C-e>', function()
                 end
         end
 
-        vim.fn.setqflist({}, 'r', { title = 'Buffers', items = qf })
+        vim.fn.setqflist({}, ' ', { title = 'Buffers', items = qf })
         vim.cmd('botright copen')
 end, { desc = "List all open buffers in quickfix window." })
 

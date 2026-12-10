@@ -64,7 +64,7 @@ local function git(args, cb)
 end
 
 local function qf(title, items)
-        vim.fn.setqflist({}, 'r', {
+        vim.fn.setqflist({}, ' ', {
                 title = title,
                 items = items,
         })
