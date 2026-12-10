@@ -545,7 +545,13 @@ vim.keymap.set('n', '<leader>smk', function()
 end, { desc = "Set new 'makeprg' command via prompt.", silent = true })
 
 vim.keymap.set('n', '<leader>mk', function()
-        vim.cmd('wa') -- Make sure to save all open files before running!
+        local ok, err = pcall(vim.cmd, 'wall')
+        
+        if not ok and not tostring(err):find('E141', 1, true) then
+                vim.notify(tostring(err), vim.log.levels.ERROR)
+                return
+        end
+        
         vim.cmd('make')
 end, { desc = "Run the 'makeprg' cmd (save all first).", silent = true })
 
