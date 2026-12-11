@@ -99,3 +99,78 @@ function _G.quickfix_custom_format(info)
 end
 
 vim.o.quickfixtextfunc = '{info -> v:lua.quickfix_custom_format(info)}'
+
+-- Spell checking, with Neovim's built-in English word list. In code,
+-- only comments get checked (Tree-sitter for C/Lua, syntax elsewhere).
+-- Your own words live in spell/en.utf-8.add in this repo: `zg` adds
+-- one, or edit the file by hand and save it. It's live right away.
+local spell_dir = vim.fn.stdpath('config') .. '/spell'
+local spell_add = spell_dir .. '/en.utf-8.add'
+
+vim.fn.mkdir(spell_dir, 'p')
+
+-- Neovim reads a compiled copy (en.utf-8.add.spl) of the word list, so
+-- rebuild it whenever the text file is newer: hand edits, git pulls.
+local function rebuild_spell_add()
+        local spl = spell_add .. '.spl'
+
+        if vim.fn.filereadable(spell_add) == 1
+                and vim.fn.getftime(spell_add) >= vim.fn.getftime(spl) then
+                vim.cmd.mkspell({
+                        args = { spell_add },
+                        bang = true,
+                        mods = { silent = true },
+                })
+        end
+end
+
+rebuild_spell_add()
+
+vim.opt.spelllang     = 'en_us'
+vim.opt.spellfile     = spell_add
+-- FIXME: Seems to be a bit buggy, unfortunately. :/
+-- vim.opt.spelloptions  = 'camel' -- `fooBar` is checked as `foo` + `Bar`.
+vim.opt.spellcapcheck = ''      -- Lowercase sentence starts are fine.
+
+vim.api.nvim_create_autocmd('BufWritePost', {
+        pattern  = 'en.utf-8.add',
+        callback = function()
+                rebuild_spell_add()
+
+                -- Every open window reloads the word list.
+                for _, win in ipairs(vim.api.nvim_list_wins()) do
+                        vim.api.nvim_win_call(win, function()
+                                vim.cmd('let &l:spelllang = &l:spelllang')
+                        end)
+                end
+        end,
+})
+
+-- Where spelling is on.
+vim.api.nvim_create_autocmd('FileType', {
+        pattern  = {
+                'c', 'cpp', 'lua', 'make', 'sh', 'fish',
+                'markdown', 'text', 'gitcommit',
+        },
+        callback = function()
+                vim.opt_local.spell = true
+        end,
+})
+
+-- Misspellings get a green undercurl, kept across colorscheme changes.
+local function spell_colors()
+        vim.api.nvim_set_hl(0, 'SpellBad', {
+                undercurl = true,
+                sp        = '#9ccc65',
+        })
+end
+
+spell_colors()
+vim.api.nvim_create_autocmd('ColorScheme', { callback = spell_colors })
+
+vim.keymap.set('n', '<leader>sp', function()
+        local on = not vim.opt_local.spell:get()
+
+        vim.opt_local.spell = on
+        vim.notify('Spell ' .. (on and 'on' or 'off'))
+end, { desc = 'Toggle spell checking in this window' })
