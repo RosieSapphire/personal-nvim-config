@@ -182,14 +182,18 @@ vim.keymap.set('n', ',up', function() unencase_current_line('(', ')') end)
 --   <leader>A          empty opener/closer block below the cursor
 --   <leader>ht         empty tag block below; `div` or `<div>` both work
 --   Visual <leader>ht  wrap the selection in a tag
+--   <leader>mf         empty code fence below ("Lang:" may be empty)
+--   Visual <leader>mf  wrap the selection in a code fence
 -- Characterwise: <open>text<close>. Linewise (V, ip, j...): the opener
 -- and closer get their own lines. `.` repeats without asking again.
 -- <leader>d finds the marks just outside the motion (iw, i( ...) or at
--- its very ends (iW, a( ...). A tag matches with any attributes.
+-- its very ends (iW, a( ...). If the motion only covers marks (`iw`
+-- on `**` or `(`), it uses the whole WORD. Tags match any attributes.
 --
 -- What the closer becomes:
 --   open | close         exactly those two (the escape hatch)
 --   ( [ { < « “ ‘ 「     mirrored and reversed: `([` -> `])`
+--   ) ] } > » ” ’ 」     the same pairs, typed from the closing side
 --   foo( ${ \( --[[      just the brackets: ) } \) ]]
 --   <div class="x">      </div>
 --   ```c ~~~             ``` ~~~ (code fences)
@@ -208,6 +212,28 @@ local special_closers = {
         ['/**']  = '*/',
         ['<!--'] = '-->',
 }
+
+local closing = {}
+
+for open, close in pairs(pairs_of) do
+        closing[close] = open
+end
+
+-- `)` -> `(`, `])` -> `([`; nil unless every character closes a pair.
+local function opener_for(core)
+        local list = vim.fn.split(core, [[\zs]])
+        local out  = {}
+
+        for i = #list, 1, -1 do
+                if not closing[list[i]] then
+                        return nil
+                end
+
+                out[#out + 1] = closing[list[i]]
+        end
+
+        return table.concat(out)
+end
 
 local function mirror_reversed(list, from)
         local out = {}
@@ -271,6 +297,13 @@ local function surround_pair(input)
                 return nil
         end
 
+        -- Typed from the closing side: `)` means `(` ... `)`.
+        local opener = opener_for(core)
+        if opener then
+                return lead .. opener .. trail,
+                        trail:reverse() .. core .. lead:reverse()
+        end
+
         return input, trail:reverse() .. closer_for(core) .. lead:reverse()
 end
 
@@ -313,6 +346,20 @@ local function ask_tag()
         return surround_pair('<' .. input .. '>')
 end
 
+local function ask_fence()
+        -- Unlike the others, an empty answer is fine: a plain ``` fence.
+        local ok, lang = pcall(vim.fn.input, {
+                prompt       = 'Lang: ',
+                cancelreturn = '\27',
+        })
+
+        if not ok or lang == '\27' then
+                return nil
+        end
+
+        return '```' .. vim.trim(lang), '```'
+end
+
 local function get_line(lnum)
         return vim.api.nvim_buf_get_lines(0, lnum - 1, lnum, false)[1]
 end
@@ -328,6 +375,36 @@ local function end_col(lnum, col)
         local char = vim.fn.strcharpart(line:sub(col + 1), 0, 1)
 
         return math.min(col + #char, #line)
+end
+
+-- 0-based start and exclusive end of the WORD around byte `col`.
+local function word_bounds(line, col)
+        local s, e = col, col
+
+        while s > 0 and not line:sub(s, s):find('%s') do
+                s = s - 1
+        end
+
+        while e < #line and not line:sub(e + 1, e + 1):find('%s') do
+                e = e + 1
+        end
+
+        return s, e
+end
+
+-- True if every character of `text` is part of the marks.
+local function marks_only(text, open, close)
+        if text == '' then
+                return false
+        end
+
+        for _, c in ipairs(vim.fn.split(text, [[\zs]])) do
+                if not (open .. close):find(c, 1, true) then
+                        return false
+                end
+        end
+
+        return true
 end
 
 local function tag_name(open)
@@ -448,6 +525,12 @@ local function remove(motion, open, close)
         local top    = get_line(first[1])
         local bottom = get_line(last[1])
 
+        -- `iw` on the marks themselves only grabs the marks (`**`, `(`),
+        -- so work on the whole WORD around them instead.
+        if sr == er and marks_only(top:sub(sc + 1, ec), open, close) then
+                sc, ec = word_bounds(top, sc)
+        end
+
         -- Inside: the motion covers the marks too (iW, a( ...).
         local n = opener_len(top:sub(sc + 1), open)
 
@@ -485,6 +568,12 @@ local unwrap_op = {
 local tag_op = {
         name  = 'Tag',
         ask   = ask_tag,
+        apply = add,
+}
+
+local fence_op = {
+        name  = 'Fence',
+        ask   = ask_fence,
         apply = add,
 }
 
@@ -574,6 +663,15 @@ vim.keymap.set('n', '<leader>ht', block_below(ask_tag), {
 vim.keymap.set('x', '<leader>ht', operator(tag_op), {
         expr = true,
         desc = 'Tag: wrap selection in a tag',
+})
+
+vim.keymap.set('n', '<leader>mf', block_below(ask_fence), {
+        desc = 'Fence: insert empty code fence below',
+})
+
+vim.keymap.set('x', '<leader>mf', operator(fence_op), {
+        expr = true,
+        desc = 'Fence: wrap selection in a code fence',
 })
 
 return M
