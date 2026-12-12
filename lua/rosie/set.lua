@@ -174,3 +174,15 @@ vim.keymap.set('n', '<leader>sp', function()
         vim.opt_local.spell = on
         vim.notify('Spell ' .. (on and 'on' or 'off'))
 end, { desc = 'Toggle spell checking in this window' })
+
+vim.keymap.set('n', '<leader>se', function()
+        -- Whatever 'spell-file' says (its first entry), not a fixed path.
+        local file = vim.split(vim.o.spellfile, ',')[1]
+
+        if file == '' then
+                vim.notify("'spell-file' isn't set.", vim.log.levels.ERROR)
+                return
+        end
+
+        vim.cmd('edit ' .. vim.fn.fnameescape(file))
+end, { desc = 'Edit your spell word list.' })
