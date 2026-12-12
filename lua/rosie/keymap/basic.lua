@@ -168,8 +168,12 @@ local type_hint = {
         string  = 'text',
 }
 
-local function set_option()
-        local name = prompt('Option: ', 'option')
+-- scope: nil for :set, 'local' for :setlocal.
+local function set_option(scope)
+        local opts  = scope and { scope = scope } or {}
+        local label = scope and 'Local option: ' or 'Option: '
+
+        local name = prompt(label, 'option')
         if not name or vim.trim(name) == '' then
                 return
         end
@@ -188,6 +192,15 @@ local function set_option()
         -- The full name, so `tw` reports as `textwidth`.
         name = info.name
 
+        -- :setlocal on a global-only option silently sets it everywhere.
+        if scope == 'local' and info.scope == 'global' then
+                vim.notify(
+                        name .. ' is global-only (no local value); use <leader>vs.',
+                        vim.log.levels.WARN
+                )
+                return
+        end
+
         vim.g.rosie_set_option = name
 
         local input = prompt(
@@ -198,7 +211,7 @@ local function set_option()
                 return
         end
 
-        local current = vim.api.nvim_get_option_value(name, {})
+        local current = vim.api.nvim_get_option_value(name, opts)
         local value
 
         if input == '?' then
@@ -234,7 +247,7 @@ local function set_option()
                 return
         end
 
-        local ok, err = pcall(vim.api.nvim_set_option_value, name, value, {})
+        local ok, err = pcall(vim.api.nvim_set_option_value, name, value, opts)
         if not ok then
                 vim.notify(err, vim.log.levels.ERROR)
                 return
@@ -245,9 +258,14 @@ local function set_option()
                 shown = 'its default, ' .. shown
         end
 
-        vim.notify('Set ' .. name .. ' to ' .. shown .. '.')
+        local where = scope and ' locally' or ''
+        vim.notify('Set ' .. name .. where .. ' to ' .. shown .. '.')
 end
 
 vim.keymap.set('n', '<leader>vs', set_option, {
         desc = 'Set or show an option, with :set-style values.',
 })
+
+vim.keymap.set('n', '<leader>vls', function()
+        set_option('local')
+end, { desc = 'Set or show an option locally, like :setlocal.' })
