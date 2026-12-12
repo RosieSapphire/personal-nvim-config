@@ -157,6 +157,16 @@ vim.api.nvim_create_autocmd('FileType', {
         end,
 })
 
+-- Make sure that blank motherfucking files *also* have this fucking shit on
+-- by default. Terminals, quick-fix, help, etc.—however—are left alone.
+vim.api.nvim_create_autocmd('BufWinEnter', {
+        callback = function()
+                if vim.bo.buftype == '' and vim.bo.filetype == '' then
+                        vim.opt_local.spell = true
+                end
+        end,
+})
+
 -- Misspellings get a green undercurl, kept across colorscheme changes.
 local function spell_colors()
         vim.api.nvim_set_hl(0, 'SpellBad', {
