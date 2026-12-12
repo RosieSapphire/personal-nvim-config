@@ -126,3 +126,128 @@ vim.keymap.set('n', '<leader>w', '<cmd>write<CR>', {
         desc   = "Write open buffer to its respective file (if applicable).",
         silent = true
 })
+
+-- <leader>vs: `:set` from two prompts. The value works like `:set`:
+--   ?  show it      &  reset to its default      !  toggle an on/off
+-- On/off options also take on, off, true, false, yes, no, 1 or 0.
+-- <Tab> completes both prompts just like `:set fi<Tab>` and
+-- `:set ft=<Tab>` do, and only in these two prompts.
+local function prompt(label, completion)
+        -- input() returns '' for both <Esc> and an empty <CR>, so
+        -- cancelling returns a raw ESC byte instead.
+        local ok, input = pcall(vim.fn.input, {
+                prompt       = label,
+                completion   = completion,
+                cancelreturn = '\27',
+        })
+
+        if not ok or input == '\27' then
+                return nil
+        end
+
+        return input
+end
+
+-- Values for the option being set, the same list `:set ft=<Tab>` shows.
+-- input() takes a completion function by name, so this one is Vimscript.
+vim.cmd([[
+function! RosieSetValueComplete(lead, line, pos) abort
+        let l:cmd = 'set ' .. g:rosie_set_option .. '=' .. a:lead
+        return getcompletion(l:cmd, 'cmdline')
+endfunction
+]])
+
+local on_off = {
+        on  = true,  ['true']  = true,  yes = true,  ['1'] = true,
+        off = false, ['false'] = false, no  = false, ['0'] = false,
+}
+
+local type_hint = {
+        boolean = 'on or off',
+        number  = 'a number',
+        string  = 'text',
+}
+
+local function set_option()
+        local name = prompt('Option: ', 'option')
+        if not name or vim.trim(name) == '' then
+                return
+        end
+
+        local found, info = pcall(
+                vim.api.nvim_get_option_info2, vim.trim(name), {}
+        )
+        if not found then
+                vim.notify(
+                        "No option named '" .. vim.trim(name) .. "'.",
+                        vim.log.levels.ERROR
+                )
+                return
+        end
+
+        -- The full name, so `tw` reports as `textwidth`.
+        name = info.name
+
+        vim.g.rosie_set_option = name
+
+        local input = prompt(
+                name .. ' (? shows, & resets) = ',
+                'customlist,RosieSetValueComplete'
+        )
+        if not input then
+                return
+        end
+
+        local current = vim.api.nvim_get_option_value(name, {})
+        local value
+
+        if input == '?' then
+                vim.notify(name .. ' is ' .. vim.inspect(current) .. '.')
+                return
+        elseif input == '&' then
+                value = info.default
+        elseif input == '!' then
+                if info.type ~= 'boolean' then
+                        vim.notify(
+                                "'!' only toggles on/off options.",
+                                vim.log.levels.ERROR
+                        )
+                        return
+                end
+
+                value = not current
+        elseif info.type == 'boolean' then
+                value = on_off[input:lower()]
+        elseif info.type == 'number' then
+                value = tonumber(input)
+        else
+                value = input
+        end
+
+        if value == nil then
+                vim.notify(
+                        ("'%s' won't work: %s takes %s."):format(
+                                input, name, type_hint[info.type]
+                        ),
+                        vim.log.levels.ERROR
+                )
+                return
+        end
+
+        local ok, err = pcall(vim.api.nvim_set_option_value, name, value, {})
+        if not ok then
+                vim.notify(err, vim.log.levels.ERROR)
+                return
+        end
+
+        local shown = vim.inspect(value)
+        if input == '&' then
+                shown = 'its default, ' .. shown
+        end
+
+        vim.notify('Set ' .. name .. ' to ' .. shown .. '.')
+end
+
+vim.keymap.set('n', '<leader>vs', set_option, {
+        desc = 'Set or show an option, with :set-style values.',
+})
