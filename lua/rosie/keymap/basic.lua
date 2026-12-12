@@ -171,7 +171,8 @@ local type_hint = {
 -- scope: nil for :set, 'local' for :setlocal.
 local function set_option(scope)
         local opts  = scope and { scope = scope } or {}
-        local label = scope and 'Local option: ' or 'Option: '
+        local tag   = scope and (' [' .. scope .. ']') or ''
+        local label = 'Option' .. tag .. ': '
 
         local name = prompt(label, 'option')
         if not name or vim.trim(name) == '' then
@@ -204,7 +205,7 @@ local function set_option(scope)
         vim.g.rosie_set_option = name
 
         local input = prompt(
-                name .. ' (? shows, & resets) = ',
+                name .. tag .. ' (? shows, & resets) = ',
                 'customlist,RosieSetValueComplete'
         )
         if not input then
@@ -258,7 +259,7 @@ local function set_option(scope)
                 shown = 'its default, ' .. shown
         end
 
-        local where = scope and ' locally' or ''
+        local where = scope and (' ' .. scope .. 'ly') or ''
         vim.notify('Set ' .. name .. where .. ' to ' .. shown .. '.')
 end
 
@@ -269,3 +270,7 @@ vim.keymap.set('n', '<leader>vs', set_option, {
 vim.keymap.set('n', '<leader>vls', function()
         set_option('local')
 end, { desc = 'Set or show an option locally, like :setlocal.' })
+
+vim.keymap.set('n', '<leader>vgs', function()
+        set_option('global')
+end, { desc = 'Set or show an option globally, like :setglobal.' })
