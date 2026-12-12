@@ -158,6 +158,17 @@ vim.api.nvim_create_autocmd('FileType', {
         end,
 })
 
+-- Splitting copies spell to the new window, so a terminal, quick-fix list or
+-- help window opened from a code window would inherit it. Special buffers
+-- (any 'buftype') never get spelling.
+vim.api.nvim_create_autocmd({ 'TermOpen', 'BufWinEnter', 'FileType' }, {
+        callback = function()
+                if vim.bo.buftype ~= '' then
+                        vim.opt_local.spell = false
+                end
+        end,
+})
+
 -- Make sure that blank motherfucking files *also* have this fucking shit on
 -- by default. Terminals, quick-fix, help, etc.—however—are left alone.
 vim.api.nvim_create_autocmd('BufWinEnter', {
