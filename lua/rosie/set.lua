@@ -26,6 +26,7 @@ vim.opt.textwidth   = 78
 
 -- Configuration --
 vim.opt.formatoptions = 'jcroqlnt';
+vim.opt.formatlistpat = [[^\s*\d\+[\]:.)}]\s\+]];
 vim.opt.grepformat    = '%f:%l:%c:%m';
 
 -- Diagnostics --
