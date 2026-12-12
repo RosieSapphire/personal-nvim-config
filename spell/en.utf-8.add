@@ -26,6 +26,7 @@ gitignore
 if
 ifdef
 ifndef
+jizz
 lol
 lua
 neovim
