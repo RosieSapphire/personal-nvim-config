@@ -127,7 +127,7 @@ end
 
 rebuild_spell_add()
 
-vim.opt.spelllang     = 'en_us'
+vim.opt.spelllang     = 'en'
 vim.opt.spellfile     = spell_add
 -- FIXME: Seems to be a bit buggy, unfortunately. :/
 -- vim.opt.spelloptions  = 'camel' -- `fooBar` is checked as `foo` + `Bar`.
