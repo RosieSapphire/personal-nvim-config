@@ -274,3 +274,11 @@ end, { desc = 'Set or show an option locally, like :setlocal.' })
 vim.keymap.set('n', '<leader>vgs', function()
         set_option('global')
 end, { desc = 'Set or show an option globally, like :setglobal.' })
+
+-- <leader>cn: put the bytes `g8` shows for the character under the
+-- cursor (UTF-8, in hex: `A` -> 41, `é` -> c3 a9) right after it.
+vim.keymap.set('n', '<leader>cn', function()
+        local bytes = vim.trim(vim.fn.execute('normal! g8'))
+
+        vim.api.nvim_put({ bytes }, 'c', true, true)
+end, { desc = 'Put the g8 bytes of the char under the cursor after it.' })
